@@ -1,5 +1,7 @@
 # Japanese ID VLM
 
+A lightly micro service work on Docker.
+
 A lightweight, CPU-friendly document parsing service powered by local vision language models, designed to extract structured JSON data from Japanese identity documents and official certificates.
 
 ## Target Documents
@@ -10,6 +12,8 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Driving Record Certificate（運転経歴証明書）
 - [ ] Health Insurance Eligibility Certificate（資格確認書）
 - [ ] Residence Card（在留カード）
+  - [ ] Legacy layout（旧様式、2026-06-13 and earlier）
+  - [ ] New layout（新様式、2026-06-14 onward）
 - [ ] Specified Residence Card（特定在留カード）
 - [ ] Special Permanent Resident Certificate（特別永住者証明書）
 - [ ] My Number Card（個人番号カード）
