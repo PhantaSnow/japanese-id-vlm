@@ -10,6 +10,7 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Driving Record Certificate（運転経歴証明書）
 - [ ] Health Insurance Eligibility Certificate（資格確認書）
 - [ ] Residence Card（在留カード）
+- [ ] Specified Residence Card（特定在留カード）
 - [ ] Special Permanent Resident Certificate（特別永住者証明書）
 - [ ] My Number Card（個人番号カード）
 - [ ] Student ID Card（学生証）
@@ -20,6 +21,8 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Family Register Certificate（戸籍謄本・抄本）
 - [ ] Certificate of Residence（住民票の写し）
 - [ ] Other Government-issued Documents（その他官公庁発行書類）
+
+See the [document field inventory and number mapping](docs/document-fields.md) for the proposed extraction schema.
 
 ## Design Goals
 
