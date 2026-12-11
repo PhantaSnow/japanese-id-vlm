@@ -1,22 +1,34 @@
 # Japanese ID VLM
 
-A lightweight, self-hosted identity document parsing service powered by local vision language models.
-
-Designed specifically for identity documents issued in Japan, the service extracts personal information from document images and returns structured JSON through a simple REST API.
+A lightweight, CPU-friendly document parsing service powered by local vision language models, designed to extract structured JSON data from Japanese identity documents and official certificates.
 
 ## Target Documents
 
-- Japanese Driver's License
-- Residence Card
-- My Number Card
-- Japanese Passport
+### Identity Documents
+
+- [ ] Driver's License（運転免許証）
+- [ ] Driving Record Certificate（運転経歴証明書）
+- [ ] Health Insurance Eligibility Certificate（資格確認書）
+- [ ] Residence Card（在留カード）
+- [ ] Special Permanent Resident Certificate（特別永住者証明書）
+- [ ] My Number Card（個人番号カード）
+- [ ] Student ID Card（学生証）
+- [ ] Passport（旅券）
+
+### Official Certificates
+
+- [ ] Family Register Certificate（戸籍謄本・抄本）
+- [ ] Certificate of Residence（住民票の写し）
+- [ ] Other Government-issued Documents（その他官公庁発行書類）
 
 ## Design Goals
 
-- Lightweight and CPU-friendly inference
-- Structured JSON output
-- Simple REST API
+- CPU-friendly inference
+- Automatic document classification
+- Document-specific JSON schemas
+- Structured data extraction
+- Multilingual text recognition
+- REST API
 - Docker-based deployment
-- Fully offline inference
-- No external API dependencies
+- Fully offline processing
 - Privacy-first architecture
