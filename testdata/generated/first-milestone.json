@@ -1,0 +1,180 @@
+{
+  "description": "Two My Number Card pairs and both ordinary Residence Card layouts, plus additional number-resolution cases. Paths are relative to this manifest. The my_number_extraction flag sets the test environment policy.",
+  "cases": [
+    {
+      "id": "my-number-warm-match",
+      "images": [
+        "my-number/front-warm-desk.jpg",
+        "my-number/back-warm-desk-matching-test-number.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": "000000000000",
+        "persons[0].my_number.value": "000000000000",
+        "document.number.source": "back_qr",
+        "persons[0].my_number.source": "back_qr"
+      }
+    },
+    {
+      "id": "my-number-dim-match",
+      "images": [
+        "my-number/front-dim-desk.jpg",
+        "my-number/back-dim-desk-matching-test-number.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": "000000000019",
+        "persons[0].my_number.value": "000000000019",
+        "document.number.source": "back_qr",
+        "persons[0].my_number.source": "back_qr"
+      }
+    },
+    {
+      "id": "residence-card-legacy",
+      "images": [
+        "residence/residence-card-legacy-front-desk.jpg",
+        "residence/residence-card-legacy-back-desk.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "expected": {
+        "document.type": "residence_card",
+        "document.layout_version": "legacy",
+        "document.number.value": "AB12345678CD",
+        "document.issued_date.value": "2022-10-12",
+        "document.expiry_date.value": "2027-02-22",
+        "extensions.period_of_stay_expiry.value": "2027-02-22",
+        "extensions.permission_date.value": "2022-10-12"
+      }
+    },
+    {
+      "id": "residence-card-new",
+      "images": [
+        "residence/residence-card-new-front-low-light.jpg",
+        "residence/residence-card-new-back-low-light.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "expected": {
+        "document.type": "residence_card",
+        "document.layout_version": "2026_06",
+        "document.number.value": "AB12345678CD",
+        "document.issued_date.status": "not_present",
+        "document.expiry_date.value": "2030-07-07",
+        "extensions.period_of_stay_expiry.value": "2023-07-01",
+        "extensions.period_of_stay.status": "not_present",
+        "extensions.permission_type.status": "not_present",
+        "extensions.permission_date.status": "not_present"
+      }
+    },
+    {
+      "id": "my-number-front-only",
+      "images": [
+        "my-number/front-warm-desk.jpg"
+      ],
+      "sides": [
+        "front"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": null,
+        "persons[0].my_number.value": null,
+        "document.number.status": "not_provided",
+        "persons[0].my_number.status": "not_provided"
+      }
+    },
+    {
+      "id": "my-number-disabled",
+      "images": [
+        "my-number/front-warm-desk.jpg",
+        "my-number/back-warm-desk-matching-test-number.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": false,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": null,
+        "persons[0].my_number.value": null,
+        "document.number.status": "redacted",
+        "persons[0].my_number.status": "redacted"
+      }
+    },
+    {
+      "id": "my-number-unsupported-qr-valid-print",
+      "images": [
+        "my-number/front-warm-desk.jpg",
+        "my-number/back-warm-desk-ocr-fallback.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": "000000000000",
+        "persons[0].my_number.value": "000000000000",
+        "document.number.source": "back_ocr",
+        "persons[0].my_number.source": "back_ocr",
+        "metadata.needs_review": true
+      }
+    },
+    {
+      "id": "my-number-qr-and-print-conflict",
+      "images": [
+        "my-number/front-warm-desk.jpg",
+        "my-number/back-warm-desk-conflicting-test-number.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": null,
+        "persons[0].my_number.value": null,
+        "document.number.status": "conflict",
+        "persons[0].my_number.status": "conflict",
+        "metadata.needs_review": true
+      }
+    },
+    {
+      "id": "my-number-unsupported-qr-invalid-print",
+      "images": [
+        "my-number/front-warm-desk.jpg",
+        "my-number/back-warm-desk.jpg"
+      ],
+      "sides": [
+        "front",
+        "back"
+      ],
+      "my_number_extraction": true,
+      "expected": {
+        "document.type": "my_number_card",
+        "document.number.value": null,
+        "persons[0].my_number.value": null,
+        "document.number.status": "invalid",
+        "persons[0].my_number.status": "invalid"
+      }
+    }
+  ]
+}
