@@ -57,13 +57,15 @@ A layout date alone leaves the classification between the new Residence Card and
 
 ## HTTP API and data contract
 
+The repository root [OpenAPI contract](openapi.yaml) defines the first milestone API and its JSON Schema components. Requests accept one or two images per document. The first milestone covers My Number Cards and ordinary Residence Cards in both layouts. The other document types remain in the field inventory.
+
 | Endpoint | Contract |
 |---|---|
 | `POST /v1/extract` | Process one document synchronously. Send repeated `images` parts as `multipart/form-data` in page order. The optional `sides` field is a JSON array with one `front`, `back`, or `unknown` value per image. The optional `document_type` field provides a classification hint. Initial formats are JPEG and PNG. |
 | `GET /healthz` | Report whether the Go process is alive. |
 | `GET /readyz` | Verify that Ollama is reachable and the configured model is installed. A deployment smoke test verifies inference. |
 
-Responses contain `schema_version`, `document`, `persons`, `extensions`, and `metadata`. Go structs with `json` tags define serialization. JSON Schema defines the versioned public contract, and contract tests validate serialized responses. Each document type has a dedicated Go type for `extensions`. The initial API returns detailed fields with value, status, source, and page where applicable. A shorter response projection can be added when a client needs it.
+Responses contain `schema_version`, `document`, `persons`, `extensions`, and `metadata`. Go structs with `json` tags define serialization. Contract tests validate serialized responses against the OpenAPI schemas. Each document type has a dedicated Go type for `extensions`. The initial API returns detailed fields with value, status, source, and page where applicable.
 
 Return `200` for successfully processed requests, including unknown types or unreadable fields, with field statuses and `metadata.needs_review` as applicable. Return `400` for invalid requests, `413` for body or pixel limits, `415` for unsupported formats, `503` for temporary unavailability or a full inference queue, and `504` when inference exceeds the deadline. Error responses include a request ID and a stable error code.
 
@@ -78,7 +80,7 @@ internal/imageio/   Decode, orient, crop, resize, and encode OCR inputs
 internal/document/  Classify documents and run document-specific parsers
 internal/mynumber/  Decode QR, validate personal numbers, and resolve sources
 internal/schema/    Define field types, normalization, and result validation
-schemas/v1/         Store public JSON Schema definitions
+openapi.yaml       Define HTTP operations and public response schemas
 testdata/           Store synthetic or sanitized fixtures
 ```
 
@@ -94,7 +96,7 @@ The API calls the extraction workflow, and the workflow uses the OCR interface. 
 ## First milestone
 
 1. Run the Compose services and submit JPEG and PNG images to the Go API. Verify end-to-end Ollama inference and validate responses against the JSON Schema.
-2. Cover the Driver's License, both Residence Card layouts, the Specified Residence Card, and the My Number Card. Exercise front-only, back-only, two-sided, ambiguous-layout, and mismatched-card inputs.
+2. Cover the My Number Card and both ordinary Residence Card layouts. The [first milestone fixture manifest](testdata/generated/first-milestone.json) defines the initial positive and number-resolution cases. Add back-only, ambiguous-layout, and mismatched-card tests as those behaviors are implemented.
 3. Verify the printed layouts and actual QR payload format using authorized, sanitized fixtures. Use synthetic numbers to test leading zeros, check-digit validation, QR and OCR conflicts, source tracking, redaction, and matching values in the two My Number Card response fields.
 4. Benchmark image size, encoding, and grayscale on the same CPU fixtures. Compare latency and field accuracy before selecting deployment defaults.
 5. Extend coverage using the field inventory. Define input and acceptance criteria separately for PDFs, batch processing, and IC chip reads.

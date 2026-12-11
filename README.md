@@ -28,6 +28,8 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 
 See the [document field inventory and number mapping](docs/document-fields.md) for the proposed extraction schema.
 
+See the [architecture](ARCHITECTURE.md) and [OpenAPI contract](openapi.yaml) for the first milestone API.
+
 ## Design Goals
 
 - CPU-friendly inference

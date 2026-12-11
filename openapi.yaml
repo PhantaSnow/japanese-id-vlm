@@ -1,0 +1,427 @@
+openapi: 3.1.1
+info:
+  title: Japanese ID VLM API
+  version: 0.1.0
+  description: >
+    Local OCR for My Number Cards and ordinary Residence Cards.
+    The initial scope includes the legacy and 2026 Residence Card layouts.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /v1/extract:
+    post:
+      operationId: extractDocument
+      summary: Extract fields from one document
+      description: >
+        Submit one or two JPEG or PNG images of the same document.
+        Upload order defines page order, and page references start at 1.
+        Type and side hints are checked against visible evidence.
+        Personal number extraction is controlled by the deployment.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [images]
+              properties:
+                images:
+                  description: Send each image as a separate part named images.
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  items:
+                    type: string
+                    format: binary
+                sides:
+                  description: Optional JSON array with one side hint per image in upload order.
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  items:
+                    $ref: '#/components/schemas/Side'
+                  examples:
+                    - [front, back]
+                document_type:
+                  type: string
+                  enum: [my_number_card, residence_card]
+            encoding:
+              images:
+                contentType: image/jpeg, image/png
+              sides:
+                contentType: application/json
+      responses:
+        '200':
+          description: Extraction completed. Review flags and field statuses describe partial results.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Extraction'
+              examples:
+                myNumberConflict:
+                  summary: My Number Card with conflicting QR and printed values
+                  value:
+                    schema_version: '1.0'
+                    document:
+                      type: my_number_card
+                      layout_version: null
+                      number: {value: null, status: conflict}
+                      issued_date: {value: null, status: not_present}
+                      expiry_date: {value: '2025-03-31', status: extracted, source: front_ocr, page: 1, side: front}
+                    persons:
+                      - role: holder
+                        name:
+                          full: {value: '番号 花子', status: extracted, source: front_ocr, page: 1, side: front}
+                        my_number: {value: null, status: conflict}
+                    extensions: {}
+                    metadata:
+                      request_id: example-001
+                      needs_review: true
+                      warnings: [my_number_source_conflict]
+                newResidenceCard:
+                  summary: New Residence Card with separate card and stay expiration dates
+                  value:
+                    schema_version: '1.0'
+                    document:
+                      type: residence_card
+                      layout_version: '2026_06'
+                      number: {value: AB12345678CD, status: extracted, source: front_ocr, page: 1, side: front}
+                      issued_date: {value: null, status: not_present}
+                      expiry_date: {value: '2030-07-07', status: extracted, source: front_ocr, page: 1, side: front}
+                    persons:
+                      - role: holder
+                        name:
+                          full: {value: 'TURNER ELIZABETH', status: extracted}
+                        my_number: {value: null, status: not_present}
+                    extensions:
+                      period_of_stay: {value: null, status: not_present}
+                      period_of_stay_expiry: {value: '2023-07-01', status: extracted}
+                      permission_type: {value: null, status: not_present}
+                      permission_date: {value: null, status: not_present}
+                    metadata:
+                      request_id: example-002
+                      needs_review: false
+                      warnings: []
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '504':
+          $ref: '#/components/responses/InferenceTimeout'
+  /healthz:
+    get:
+      operationId: getLiveness
+      summary: Check API liveness
+      responses:
+        '200':
+          description: The API process is running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: Check Ollama and model readiness
+      responses:
+        '200':
+          description: Ollama is reachable and the configured model is installed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  headers:
+    NoStore:
+      description: The extraction response contains document data.
+      required: true
+      schema:
+        type: string
+        const: no-store
+  responses:
+    InvalidRequest:
+      description: Malformed multipart body, invalid hint, or side count mismatch.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    PayloadTooLarge:
+      description: The upload exceeds a byte, image count, or decoded pixel limit.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    UnsupportedMediaType:
+      description: The request is not multipart or an image is not JPEG or PNG.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unavailable:
+      description: Ollama or its model is unavailable, or the inference queue is full.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    InferenceTimeout:
+      description: Processing exceeded the inference deadline.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Side:
+      type: string
+      enum: [front, back, unknown]
+    FieldStatus:
+      type: string
+      enum: [extracted, not_provided, not_present, unreadable, uncertain, invalid, redacted, conflict]
+    FieldEvidence:
+      type: object
+      required: [status, value]
+      properties:
+        status: {$ref: '#/components/schemas/FieldStatus'}
+        source:
+          type: string
+          enum: [front_ocr, back_ocr, page_ocr, back_qr]
+        page:
+          type: integer
+          minimum: 1
+          description: The 1-based index in upload order.
+        side: {$ref: '#/components/schemas/Side'}
+        value: {}
+      if:
+        properties:
+          status: {const: extracted}
+      then:
+        properties:
+          value: {not: {type: 'null'}}
+      else:
+        properties:
+          value: {type: 'null'}
+    TextField:
+      allOf:
+        - $ref: '#/components/schemas/FieldEvidence'
+        - type: object
+          properties:
+            value: {type: [string, 'null']}
+            raw:
+              type: string
+              description: Original text for this field when available.
+      unevaluatedProperties: false
+    DateField:
+      allOf:
+        - $ref: '#/components/schemas/TextField'
+        - properties:
+            value:
+              type: [string, 'null']
+              format: date
+              pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+    NumberField:
+      allOf:
+        - $ref: '#/components/schemas/FieldEvidence'
+        - properties:
+            value:
+              type: [string, 'null']
+              description: Normalized identifier. Leading zeros are preserved.
+      unevaluatedProperties: false
+    MyNumberField:
+      allOf:
+        - $ref: '#/components/schemas/NumberField'
+        - properties:
+            value:
+              type: [string, 'null']
+              pattern: '^[0-9]{12}$'
+    Extraction:
+      type: object
+      additionalProperties: false
+      required: [schema_version, document, persons, extensions, metadata]
+      properties:
+        schema_version: {type: string, const: '1.0'}
+        document: {$ref: '#/components/schemas/Document'}
+        persons:
+          type: array
+          maxItems: 1
+          items: {$ref: '#/components/schemas/Person'}
+          description: Empty when the holder cannot be reliably identified.
+        extensions: {type: object}
+        metadata: {$ref: '#/components/schemas/Metadata'}
+      allOf:
+        - if:
+            properties:
+              document:
+                properties:
+                  type: {const: my_number_card}
+          then:
+            properties:
+              document:
+                properties:
+                  number: {$ref: '#/components/schemas/MyNumberField'}
+              extensions: {$ref: '#/components/schemas/MyNumberExtensions'}
+          else:
+            if:
+              properties:
+                document:
+                  properties:
+                    type: {const: residence_card}
+            then:
+              properties:
+                extensions: {$ref: '#/components/schemas/ResidenceExtensions'}
+                persons:
+                  items:
+                    properties:
+                      my_number:
+                        properties:
+                          status: {const: not_present}
+            else:
+              properties:
+                extensions: {maxProperties: 0}
+                document:
+                  properties:
+                    number:
+                      properties:
+                        value: {type: 'null'}
+        - if:
+            properties:
+              document:
+                properties:
+                  type: {const: residence_card}
+                  layout_version: {const: '2026_06'}
+          then:
+            properties:
+              extensions:
+                properties:
+                  period_of_stay:
+                    properties:
+                      status: {const: not_present}
+                  permission_type:
+                    properties:
+                      status: {const: not_present}
+                  permission_date:
+                    properties:
+                      status: {const: not_present}
+      description: >
+        For a My Number Card, document.number is derived from the holder's my_number
+        after applying extraction policy. Their values, statuses, and sources agree.
+        If the holder is unresolved, document.number.value is null.
+        For an ordinary Residence Card, document.number is the residence card number.
+    Document:
+      type: object
+      additionalProperties: false
+      required: [type, layout_version, number, issued_date, expiry_date]
+      properties:
+        type:
+          type: string
+          enum: [my_number_card, residence_card, unknown]
+        layout_version:
+          type: [string, 'null']
+          enum: [legacy, '2026_06', null]
+          description: Null when a layout cannot be determined or does not apply.
+        name: {$ref: '#/components/schemas/TextField'}
+        number: {$ref: '#/components/schemas/NumberField'}
+        issuing_country: {$ref: '#/components/schemas/TextField'}
+        issuing_authority: {$ref: '#/components/schemas/TextField'}
+        issued_date: {$ref: '#/components/schemas/DateField'}
+        expiry_date: {$ref: '#/components/schemas/DateField'}
+      if:
+        properties:
+          type: {const: residence_card}
+          layout_version: {const: '2026_06'}
+      then:
+        properties:
+          issued_date:
+            properties:
+              status: {const: not_present}
+      else:
+        if:
+          properties:
+            type: {enum: [my_number_card, unknown]}
+        then:
+          properties:
+            layout_version: {type: 'null'}
+    Person:
+      type: object
+      additionalProperties: false
+      required: [role, my_number]
+      properties:
+        role: {type: string, const: holder}
+        name:
+          type: object
+          additionalProperties: false
+          properties:
+            full: {$ref: '#/components/schemas/TextField'}
+            family: {$ref: '#/components/schemas/TextField'}
+            given: {$ref: '#/components/schemas/TextField'}
+            kana: {$ref: '#/components/schemas/TextField'}
+            latin: {$ref: '#/components/schemas/TextField'}
+            alias: {$ref: '#/components/schemas/TextField'}
+        birth_date: {$ref: '#/components/schemas/DateField'}
+        sex: {$ref: '#/components/schemas/TextField'}
+        nationality: {$ref: '#/components/schemas/TextField'}
+        address:
+          type: object
+          additionalProperties: false
+          properties:
+            full: {$ref: '#/components/schemas/TextField'}
+        my_number: {$ref: '#/components/schemas/MyNumberField'}
+    MyNumberExtensions:
+      type: object
+      additionalProperties: false
+      properties:
+        electronic_certificate_expiry: {$ref: '#/components/schemas/DateField'}
+    ResidenceExtensions:
+      type: object
+      additionalProperties: false
+      required: [period_of_stay, period_of_stay_expiry, permission_type, permission_date]
+      properties:
+        residence_status: {$ref: '#/components/schemas/TextField'}
+        period_of_stay: {$ref: '#/components/schemas/TextField'}
+        period_of_stay_expiry: {$ref: '#/components/schemas/DateField'}
+        work_restriction: {$ref: '#/components/schemas/TextField'}
+        permission_type: {$ref: '#/components/schemas/TextField'}
+        permission_date: {$ref: '#/components/schemas/DateField'}
+        outside_activity_permission: {$ref: '#/components/schemas/TextField'}
+        pending_application: {$ref: '#/components/schemas/TextField'}
+        address_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [address]
+            properties:
+              address: {$ref: '#/components/schemas/TextField'}
+              reported_date: {$ref: '#/components/schemas/DateField'}
+              authority: {$ref: '#/components/schemas/TextField'}
+    Metadata:
+      type: object
+      additionalProperties: false
+      required: [request_id, needs_review, warnings]
+      properties:
+        request_id: {type: string, minLength: 1}
+        model: {type: string}
+        processing_time_ms: {type: integer, minimum: 0}
+        needs_review: {type: boolean}
+        warnings:
+          type: array
+          items: {type: string, pattern: '^[a-z][a-z0-9_]*$'}
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, const: ok}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [request_id, code, message]
+      properties:
+        request_id: {type: string, minLength: 1}
+        code:
+          type: string
+          enum: [invalid_request, payload_too_large, unsupported_media_type, inference_unavailable, queue_full, inference_timeout]
+        message: {type: string}
