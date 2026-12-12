@@ -220,7 +220,7 @@ func extractFields(pages []page, hint string, enabled bool) extraction {
 	}
 	hasHolder := len(holder.Name) > 0 || holder.BirthDate != nil
 	if kind == myNumberCard {
-		r.Document.Name = documentName("個人番号カード", front, back)
+		r.Document.Name = documentName(documentTypes[kind].Title, front, back)
 		if front != nil {
 			r.Document.IssuedDate = missing("not_present")
 			r.Document.ExpiryDate = printedExpiry(front.text, front)
@@ -241,7 +241,7 @@ func extractFields(pages []page, hint string, enabled bool) extraction {
 		}
 		r.Document.Number = holder.MyNumber
 	} else {
-		r.Document.Name = documentName("在留カード", front, back)
+		r.Document.Name = documentName(documentTypes[kind].Title, front, back)
 		readResidence(&r, front)
 		if matched && back != nil {
 			if permission := valueAfter(back.text, "資格外活動許可欄", "資格外活動許可"); permission != "" {

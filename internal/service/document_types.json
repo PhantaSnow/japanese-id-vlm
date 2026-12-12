@@ -1,0 +1,34 @@
+{
+  "my_number_card": {
+    "title": "個人番号カード",
+    "screening": {
+      "front_cues": [
+        "Heading: 個人番号カード",
+        "A field labeled 電子証明書の有効期限"
+      ],
+      "back_cues": [
+        "An IC chip, a QR code, and the 個人番号 label visible together"
+      ],
+      "exclusion_cues": [
+        "A passport booklet data page showing 旅券 or PASSPORT or two machine-readable lines",
+        "A combined residence card displaying both 在留カード and 個人番号カード"
+      ]
+    }
+  },
+  "residence_card": {
+    "title": "在留カード",
+    "screening": {
+      "front_cues": [
+        "Heading: 在留カード or RESIDENCE CARD",
+        "A field labeled 在留資格 or 在留期間満了日"
+      ],
+      "back_cues": [
+        "An address-change table labeled 住居地記載欄 with a 資格外活動許可欄"
+      ],
+      "exclusion_cues": [
+        "A passport booklet data page showing 旅券 or PASSPORT or two machine-readable lines",
+        "A card labeled 特別永住者証明書 or a combined card with both 在留カード and 個人番号カード headings"
+      ]
+    }
+  }
+}

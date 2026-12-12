@@ -61,11 +61,21 @@ func (o *Ollama) Ready(ctx context.Context) error {
 }
 
 func (o *Ollama) Recognize(ctx context.Context, image []byte) (string, error) {
+	prompt := "Text Recognition:"
+	tokenLimit := 2048
+	if o.model == "qwen3-vl" || strings.HasPrefix(o.model, "qwen3-vl:") {
+		prompt = "Transcribe only the visible printed text in this image in reading order. " +
+			"Preserve the original language, field labels, complete dates, and leading zeros. " +
+			"Write each visible line once. Keep each label and its value on the same line when possible. " +
+			"Do not translate, guess unclear text, or add commentary or Markdown."
+		// Bound transcription loops on cards when running on CPU.
+		tokenLimit = 640
+	}
 	body := map[string]any{
 		"model": o.model, "stream": false, "keep_alive": o.keepAlive,
-		"options": map[string]any{"temperature": 0, "num_predict": 2048, "num_ctx": 4096},
+		"options": map[string]any{"temperature": 0, "num_predict": tokenLimit, "num_ctx": 4096},
 		"messages": []map[string]any{{
-			"role": "user", "content": "Text Recognition:",
+			"role": "user", "content": prompt,
 			"images": []string{base64.StdEncoding.EncodeToString(image)},
 		}},
 	}

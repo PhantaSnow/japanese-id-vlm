@@ -1,0 +1,5 @@
+services:
+  ollama:
+    gpus:
+      - driver: nvidia
+        count: 1

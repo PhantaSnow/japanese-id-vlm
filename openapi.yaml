@@ -16,7 +16,13 @@ paths:
         Submit one or two JPEG or PNG images of the same document.
         Upload order defines page order, and page references start at 1.
         Type and side hints are checked against visible evidence.
+        When expected_document_type is supplied, a confidently detected different
+        supported type is rejected. A plausible document with unreadable fields
+        or an uncertain classification returns an extraction result for review.
         Personal number extraction is controlled by the deployment.
+        A successful extraction does not certify document authenticity.
+        The expected_document_type field and the 422 response describe planned
+        behavior that the current Go server has yet to implement.
       requestBody:
         required: true
         content:
@@ -44,6 +50,11 @@ paths:
                   examples:
                     - [front, back]
                 document_type:
+                  description: Optional classification hint. A hint by itself does not require a type match.
+                  type: string
+                  enum: [my_number_card, residence_card]
+                expected_document_type:
+                  description: Optional strict type requirement. A confidently detected different supported type returns 422. Uncertain classification remains eligible for review.
                   type: string
                   enum: [my_number_card, residence_card]
             encoding:
@@ -53,7 +64,7 @@ paths:
                 contentType: application/json
       responses:
         '200':
-          description: Extraction completed. Review flags and field statuses describe partial results.
+          description: Extraction processed. Review flags and field statuses describe partial results, including cases where glare, blur, or other image conditions make classification uncertain.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -112,6 +123,8 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/DocumentRejected'
         '503':
           $ref: '#/components/responses/Unavailable'
         '504':
@@ -150,7 +163,7 @@ components:
         const: no-store
   responses:
     InvalidRequest:
-      description: Malformed multipart body, invalid hint, or side count mismatch.
+      description: Malformed multipart body, invalid document type parameter, invalid side hint, or side count mismatch.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -164,6 +177,42 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
+    DocumentRejected:
+      description: >
+        The image is valid. The service has sufficient evidence that it contains
+        no document, contains an unsupported document, or contains a supported
+        document that differs from expected_document_type. An empty OCR result
+        alone is insufficient evidence that no document is present.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code:
+                    enum: [no_document_detected, unsupported_document_type, document_type_mismatch]
+          examples:
+            noDocument:
+              summary: No document detected
+              value:
+                request_id: example-003
+                code: no_document_detected
+                message: No document was detected in the image.
+            unsupportedDocument:
+              summary: Detected document type is unsupported
+              value:
+                request_id: example-004
+                code: unsupported_document_type
+                message: The detected document type is unsupported.
+            typeMismatch:
+              summary: A different supported document type was detected
+              value:
+                request_id: example-005
+                code: document_type_mismatch
+                message: The detected type differs from the expected document type.
     Unavailable:
       description: Ollama or its model is unavailable, or the inference queue is full.
       content:
@@ -423,5 +472,14 @@ components:
         request_id: {type: string, minLength: 1}
         code:
           type: string
-          enum: [invalid_request, payload_too_large, unsupported_media_type, inference_unavailable, queue_full, inference_timeout]
+          enum:
+            - invalid_request
+            - payload_too_large
+            - unsupported_media_type
+            - no_document_detected
+            - unsupported_document_type
+            - document_type_mismatch
+            - inference_unavailable
+            - queue_full
+            - inference_timeout
         message: {type: string}

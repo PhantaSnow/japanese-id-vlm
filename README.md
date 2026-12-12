@@ -69,12 +69,63 @@ active OCR request and two waiting requests. Configure the deadline with
 `OCR_KEEP_ALIVE` (default `5m`). If overriding `OCR_MODEL`, provision that
 model in the shared volume before startup.
 
+The default OCR model is `glm-ocr:q8_0`. Setting
+`OCR_MODEL=qwen3-vl:2b-instruct` selects Qwen with a transcription prompt and
+keeps the same Go parsers and response contract.
+
+### Optional NVIDIA GPU for development
+
+The default Compose configuration uses CPU inference. On Windows with Docker
+Desktop's WSL 2 backend and a supported NVIDIA driver, set `COMPOSE_FILE` in
+your PowerShell session to enable the GPU override. [Docker Desktop GPU support](https://docs.docker.com/desktop/features/gpu/)
+
+```powershell
+$env:COMPOSE_FILE = 'compose.yaml;compose.gpu.yaml'
+docker compose up -d
+```
+
+After an OCR request, run `docker compose exec ollama ollama ps` and check
+the `PROCESSOR` column. Only Ollama receives a GPU device. To return to CPU
+in the same session, run `Remove-Item Env:COMPOSE_FILE` and then
+`docker compose up -d`. The model volume is shared between both modes.
+
 Run the contract fixture and HTTP behavior tests with `go test ./...`. A Go
 toolchain is included in the Docker build. On Windows without local Go, run:
 
 ```powershell
 docker run --rm --mount "type=bind,source=$((Get-Location).Path),target=/src" -w /src golang:1.26-alpine go test ./...
 ```
+
+## Document rejection and review
+
+Each supported type has a `screening` section in the [document definitions](internal/service/document_types.json)
+with English cues for the front, back, and commonly confused documents. These
+trusted definitions support screening experiments. The API does not enable a
+model-based screening gate.
+
+The [OpenAPI contract](openapi.yaml) describes planned document rejection
+behavior. The current Go server still returns `200` with `document.type: unknown`
+when it cannot identify a supported type. Strict type matching and the `422`
+responses are pending implementation.
+
+`document_type` is an optional classification hint. Use
+`expected_document_type` to require `my_number_card` or `residence_card`.
+The strict requirement applies when the service can confidently identify a
+different supported type.
+
+| Input | HTTP | Result |
+|---|---:|---|
+| Valid image with sufficient evidence that no document is present | `422` | `no_document_detected` |
+| Recognizable document outside the supported types | `422` | `unsupported_document_type` |
+| Confidently detected supported type differs from `expected_document_type` | `422` | `document_type_mismatch` |
+| Plausible document with glare, blur, unreadable fields, or uncertain type | `200` | `metadata.needs_review: true`, with reliable fields retained and statuses for the others |
+| Invalid request parameters | `400` | `invalid_request` |
+| Unsupported upload or image format | `415` | `unsupported_media_type` |
+
+An empty OCR result alone is insufficient to determine that a photo has no
+document. A `200` response means extraction was processed. Authenticity checks
+for forged documents, recaptured images, or screenshots are outside this OCR
+flow.
 
 ## Design Goals
 
