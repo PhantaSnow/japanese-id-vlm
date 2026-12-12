@@ -11,12 +11,12 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Driver's License（運転免許証）
 - [ ] Driving Record Certificate（運転経歴証明書）
 - [ ] Health Insurance Eligibility Certificate（資格確認書）
-- [ ] Residence Card（在留カード）
-  - [ ] Legacy layout（旧様式、2026-06-13 and earlier）
+- [X] Residence Card（在留カード）
+  - [X] Legacy layout（旧様式、2026-06-13 and earlier）
   - [ ] New layout（新様式、2026-06-14 onward）
 - [ ] Specified Residence Card（特定在留カード）
 - [ ] Special Permanent Resident Certificate（特別永住者証明書）
-- [ ] My Number Card（個人番号カード）
+- [X] My Number Card（個人番号カード）
 - [ ] Student ID Card（学生証）
 - [ ] Passport（旅券）
 
