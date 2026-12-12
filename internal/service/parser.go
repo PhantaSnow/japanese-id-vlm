@@ -8,10 +8,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
-	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -41,6 +37,8 @@ type page struct {
 	index                       int
 	sideHint, side, text, kind  string
 	image                       image.Image
+	qrRead                      bool
+	qr                          string
 	reviewedName, reviewedBirth string
 }
 
@@ -119,72 +117,13 @@ func containsAny(text string, terms ...string) bool {
 	return false
 }
 
-func classify(p *page) {
-	p.text = norm.NFKC.String(p.text)
-	text := compact(p.text)
-	switch {
-	case containsAny(text, "特定在留カード", "特別永住者証明書", "運転免許証", "旅券番号") ||
-		(strings.Contains(text, "在留カード") && strings.Contains(text, "個人番号カード")):
-		p.kind = "unsupported"
-	case containsAny(text, "在留カード", "RESIDENCECARD"):
-		p.kind, p.side = residenceCard, "front"
-		if containsAny(text, "届出年月日", "資格外活動許可欄", "住居地記載欄") && !strings.Contains(text, "在留資格") {
-			p.side = "back"
-		}
-	case containsAny(text, "拾得された", "法令で認められた", "マイナンバーカードコールセンター") ||
-		(strings.Contains(text, "個人番号") && printedNumber(p.text) != ""):
-		p.kind, p.side = myNumberCard, "back"
-	case containsAny(text, "個人番号カード", "電子証明書の有効期限"):
-		p.kind, p.side = myNumberCard, "front"
-	case containsAny(text, "住居地記載欄", "届出年月日", "資格外活動許可欄"):
-		p.kind, p.side = residenceCard, "back"
-	}
-}
-
 func extractFields(pages []page, hint string, enabled bool) extraction {
 	r := extraction{SchemaVersion: "1.0",
 		Document: document{Type: "unknown", Number: missing("uncertain"), IssuedDate: missing("uncertain"), ExpiryDate: missing("uncertain")},
 		Persons:  []person{}, Extensions: map[string]any{}, Metadata: metadata{Warnings: []string{}}}
-	kind := ""
-	var front, back *page
-	for i := range pages {
-		p := &pages[i]
-		classify(p)
-		if p.kind != "" {
-			if kind != "" && kind != p.kind {
-				r.warn("document_type_conflict")
-				return r
-			}
-			kind = p.kind
-		}
-		if p.side == "" {
-			p.side = p.sideHint
-		} else if p.sideHint != "" && p.sideHint != "unknown" && p.sideHint != p.side {
-			r.warn("side_hint_conflict")
-		}
-		switch p.side {
-		case "front":
-			if front != nil {
-				r.warn("duplicate_document_side")
-				return r
-			}
-			front = p
-		case "back":
-			if back != nil {
-				r.warn("duplicate_document_side")
-				return r
-			}
-			back = p
-		default:
-			r.warn("unknown_document_side")
-		}
-	}
-	if kind != myNumberCard && kind != residenceCard {
-		r.warn("unknown_document_type")
+	kind, front, back := assignPages(pages, hint, &r)
+	if kind == "" {
 		return r
-	}
-	if hint != "" && hint != kind {
-		r.warn("document_type_hint_conflict")
 	}
 	r.Document.Type = kind
 	if front == nil {
@@ -331,7 +270,6 @@ var (
 	dateRE          = regexp.MustCompile(datePattern)
 	expiryRE        = regexp.MustCompile(datePattern + `(?:まで)?有効`)
 	stayPeriod      = regexp.MustCompile(`[0-9]{1,2}年(?:[0-9]{1,2}(?:ヶ|ケ|か|カ|箇)?月)?`)
-	numberRE        = regexp.MustCompile(`^:?([0-9]{12})(?:[^0-9]|$)`)
 	birthRE         = regexp.MustCompile(datePattern + `生`)
 )
 
@@ -477,83 +415,4 @@ func readHolder(holder *person, p *page, name, birth string) {
 		f := observed(value, p)
 		holder.Sex = &f
 	}
-}
-
-func printedNumber(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		line = strings.Trim(compact(line), "#*|")
-		if line == "個人" && i+1 < len(lines) {
-			i++
-			line += strings.Trim(compact(lines[i]), "#*|")
-		}
-		s, found := strings.CutPrefix(line, "個人番号")
-		if !found {
-			continue
-		}
-		if match := numberRE.FindStringSubmatch(s); match != nil {
-			return match[1]
-		}
-		if (s == "" || s == ":") && i+1 < len(lines) {
-			if match := numberRE.FindStringSubmatch(compact(lines[i+1])); match != nil {
-				return match[1]
-			}
-		}
-	}
-	return ""
-}
-
-func validMyNumber(s string) bool {
-	if len(s) != 12 {
-		return false
-	}
-	total := 0
-	for i := 0; i < 12; i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	for i := 0; i < 11; i++ {
-		total += int(s[10-i]-'0') * (i%6 + 2)
-	}
-	check := 0
-	if remainder := total % 11; remainder > 1 {
-		check = 11 - remainder
-	}
-	return check == int(s[11]-'0')
-}
-
-func readQR(img image.Image) string {
-	bitmap, err := gozxing.NewBinaryBitmapFromImage(img)
-	if err != nil {
-		return ""
-	}
-	reader := qrcode.NewQRCodeReader()
-	result, err := reader.Decode(bitmap, map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true})
-	if err == nil {
-		return result.GetText()
-	}
-	return ""
-}
-
-func resolveNumber(back *page, result *extraction) field {
-	qr, printed := readQR(back.image), printedNumber(back.text)
-	if validMyNumber(qr) {
-		if printed != "" && printed != qr {
-			result.warn("my_number_source_conflict")
-			return missing("conflict")
-		}
-		f := observed(qr, back)
-		f.Source = "back_qr"
-		return f
-	}
-	if validMyNumber(printed) {
-		result.warn("my_number_ocr_fallback")
-		return observed(printed, back)
-	}
-	result.warn("my_number_unresolved")
-	if printed != "" || qr != "" {
-		return missing("invalid")
-	}
-	return missing("unreadable")
 }

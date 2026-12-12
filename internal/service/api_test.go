@@ -204,6 +204,59 @@ func TestAPIErrorStatuses(t *testing.T) {
 	}
 }
 
+func TestMyNumberHolderRecheck(t *testing.T) {
+	images := [][]byte{
+		fixture(t, "my-number/front-warm-desk.jpg"),
+		fixture(t, "my-number/back-warm-desk-matching-test-number.jpg"),
+	}
+	const differentHolder = "氏名 別人 花子\n平成元年3月31日生"
+	const matchingHolder = "氏名 番号 花子\n平成元年3月31日生"
+	for _, c := range []struct {
+		name, back, recheck string
+		sides               []string
+		status, warning     string
+		remaining           int
+	}{
+		{"detected sides take priority over conflicting hints", "個人番号 0000 0000 0000\n" + differentHolder, matchingHolder,
+			[]string{"back", "front"}, "extracted", "side_hint_conflict", 0},
+		{"a side hint alone does not enable recheck", differentHolder, matchingHolder,
+			[]string{"front", "back"}, "uncertain", "holder_mismatch", 1},
+		{"recheck requires the same name", "個人番号 0000 0000 0000\n" + differentHolder, differentHolder,
+			[]string{"front", "back"}, "uncertain", "holder_mismatch", 0},
+		{"recheck requires the same birth date", "個人番号 0000 0000 0000\n" + differentHolder, "氏名 番号 花子\n平成元年3月30日生",
+			[]string{"front", "back"}, "uncertain", "holder_mismatch", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ocr := &testOCR{text: []string{myFrontOCR, c.back, c.recheck}}
+			api := NewAPI(ocr, "test", 10*time.Second, true)
+			w := httptest.NewRecorder()
+			api.ServeHTTP(w, makeUpload(t, images, c.sides))
+			if w.Code != http.StatusOK {
+				t.Fatalf("response status = %d, want 200", w.Code)
+			}
+			var result extraction
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(ocr.text) != c.remaining || result.Document.Number.Status != c.status {
+				t.Fatalf("remaining OCR responses = %d, number status = %s", len(ocr.text), result.Document.Number.Status)
+			}
+			if len(result.Persons) != 1 || result.Persons[0].MyNumber.Status != c.status {
+				t.Fatal("holder number status differs from document number status")
+			}
+			if c.status == "extracted" && (result.Document.Number.Source != "back_qr" ||
+				result.Document.Number.Page != 2 || result.Document.Number.Side != "back" ||
+				result.Document.Number.Value == nil || result.Persons[0].MyNumber.Value == nil ||
+				*result.Document.Number.Value != *result.Persons[0].MyNumber.Value) {
+				t.Fatal("expected the same number from the detected back page")
+			}
+			if !strings.Contains(strings.Join(result.Metadata.Warnings, ","), c.warning) {
+				t.Fatalf("warnings = %v, missing %q", result.Metadata.Warnings, c.warning)
+			}
+		})
+	}
+}
+
 type blockingOCR struct {
 	entered chan struct{}
 	closed  chan struct{}
