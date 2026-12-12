@@ -1,103 +1,78 @@
-﻿# Japanese ID VLM Architecture
+# Japanese ID VLM Architecture
 
-Docker Compose runs two services. The Go API manages uploads, document classification, field extraction, and JSON responses. Ollama runs GLM-OCR locally and returns recognized text for each image. The [document field inventory](docs/document-fields.md) defines field mappings, and the [README](README.md) lists the supported document types.
+The Go API accepts document photos and returns structured JSON. Qwen screens each image for document presence, type match, and photo quality. GLM-OCR reads the printed text. Go compares the two results, validates fields, and decides the HTTP response. Both models run locally through Ollama.
+
+The initial scope is the My Number Card and the legacy and 2026 layouts of the ordinary Residence Card. The [field inventory](docs/document-fields.md) tracks requirements for additional document types.
 
 ## Request flow
 
 ```mermaid
 flowchart TD
-    Client["Client"] --> API["Go API · Validate upload"]
-    API --> Image["Decode and orient images"]
-    Image --> Prep["Crop, resize, and encode OCR input"]
-    Prep --> OCR["Ollama · GLM-OCR"]
-    OCR --> Classifier["Identify document type, layout, and side"]
-    Classifier --> Parser["Run document parser"]
-    Image --> QR["Decode QR locally"]
-    Classifier -. Eligible back image .-> QR
-    Parser --> Merge["Match pages, normalize, and validate"]
+    Client["Client"] --> Upload["Go · Validate and decode upload"]
+    Upload --> Prep["Prepare model images"]
+    Upload --> Original["Keep oriented full-resolution image"]
+    Prep --> Screen["Qwen · Screen image"]
+    Prep --> OCR["GLM-OCR · Read printed text"]
+    Screen --> Decide["Go · Compare evidence and resolve type and side"]
+    OCR --> Decide
+    Decide -->|Confirmed rejection| Reject["422 · Error code"]
+    Decide -->|Extract or review| Parse["Parse fields and check page association"]
+    Original --> QR["Go · Decode eligible back-side QR"]
+    Parse --> Merge["Normalize values and assemble response"]
     QR --> Merge
-    Merge --> Output["Return structured JSON"]
+    Merge --> Output["200 · JSON with field statuses and review flag"]
 ```
 
-1. Each request contains one document. Go detects the image format from the uploaded bytes and checks body size, page count, and decoded pixel count. It corrects image orientation, retains a full-resolution image for QR decoding, and prepares a separate image for OCR.
-2. The OCR client sends one image at a time to Ollama's `POST /api/chat` endpoint. It puts the Base64 image in `messages[].images`, uses GLM-OCR's `Text Recognition:` prompt, and sets `stream: false`. The Go service associates each OCR result with its input page. See the [GLM-OCR model page](https://ollama.com/library/glm-ocr) and [Ollama Chat API](https://docs.ollama.com/api/chat).
-3. Go identifies document type, layout, and side from visible titles, labels, and layout clues. Client-supplied type and side values are hints. Conflicts trigger review. Unidentified documents use `unknown`. When the type is known but the layout is ambiguous, the parser extracts fields with sufficient evidence.
-4. The document parser collects candidate values from labels and nearby lines, preserving page and side provenance. If repeated labels are ambiguous in full-page OCR, the parser may request OCR for a field region on a known layout. Additional calls count toward the same request deadline and inference budget.
-5. Go assigns candidates to the appropriate person, merges page results, normalizes Japanese era dates, and validates field formats. Card expiry, period-of-stay expiry, and electronic certificate expiry each have their own field. For multi-person records, the parser assigns values using person-level sections and flags ambiguous assignments for review.
+1. One request contains one document and up to two JPEG or PNG images. Go checks the upload size and decoded dimensions, applies EXIF orientation, and prepares a separate image for the models. It retains the oriented, full-resolution image for eligible QR decoding.
+2. Go dispatches the two model calls through Ollama's `POST /api/chat`. Each branch associates its outputs with the original page order. On a GPU deployment that can keep both models loaded, the branches run in parallel. Otherwise, Go can run them sequentially under the same request deadline. See the [Ollama Chat API](https://docs.ollama.com/api/chat).
+3. Go resolves the document type, layout, and side. It attaches page and side provenance to extracted fields, converts Japanese era dates to ISO dates, and keeps document expiry, period-of-stay expiry, and electronic certificate expiry separate.
 
-## Image preprocessing
+## Model responsibilities
 
-| Step | Default behavior |
+| Component | Input and output |
 |---|---|
-| Decode and orient | Read image dimensions and enforce pixel limits before full decode. Apply EXIF orientation where available. Retain the correctly oriented, full-resolution image within those limits for QR decoding. |
-| Crop and resize | Crop surrounding background when the document boundary is reliable. Leave margins so edge fields remain in view. Preserve the aspect ratio and avoid upscaling. Evaluate a configurable initial long-edge cap of 1,600 px for single cards. Use a separate budget for dense pages and crop specific fields when whole-page scaling makes small text unreadable. |
-| Compress | Encode photo-like color inputs as JPEG with a configurable starting quality of 85. Use PNG when lossless encoding preserves useful detail. Apply a separate encoded-byte limit before Base64 conversion and avoid repeated lossy encoding. |
-| Grayscale | Use color for the first pass where stamps, colored text, or layout cues matter. Use grayscale for predominantly monochrome layouts after fixture validation, or for selected low-contrast regions during a fallback pass. |
+| Qwen `qwen3-vl:2b-instruct` | Screens the image and returns structured answers for document presence, expected type match, blur, glare, and occlusion. Each answer can be uncertain. It does not transcribe field values. |
+| `glm-ocr:q8_0` | Receives the image with the `Text Recognition:` prompt and returns printed text for the Go parsers. |
+| Go | Uses OCR labels and corroborating fields for type and layout decisions. It checks page association, applies numbering and field rules, and builds the response. |
 
-Configure image limits and encoding settings independently of the OCR model. Resize to reduce the pixels sent for inference, and compress to reduce transfer bytes. Benchmark each change on the same set of card photos and dense pages. Record encoded bytes, preprocessing time, OCR time, end-to-end latency, and field accuracy. Include small Japanese text, pale stamps, glare, blur, and shadows. Use field accuracy to decide when grayscale helps.
+The Qwen prompt uses shared questions in English. Go adds the relevant front, back, and exclusion cues from the trusted [document definitions](internal/service/document_types.json). For example, the My Number Card definition includes its Japanese heading and explicitly distinguishes passport pages. The request's `expected_document_type` sets the strict type requirement. The optional `document_type` is a classification hint. When neither is provided, the screening branch can still report presence and quality, while type match remains uncertain.
 
-## Document types and layouts
+A Qwen result is evidence for review. Invalid JSON, inconsistent answers, or an unavailable screening result are treated as uncertain. The OCR service does not certify that a document is genuine, detect a forged identity, or establish that a photo came from the original document.
 
-| Document | `document.type` | Routing |
-|---|---|---|
-| Legacy Residence Card (在留カード) | `residence_card` | `layout_version=legacy`. Extract period of stay, permission type, permission date, and issue date from the printed fields. |
-| New Residence Card (在留カード) | `residence_card` | `layout_version=2026_06`. Mark those four fields `not_present` on the visible layout. Continue extracting the printed period-of-stay expiry. |
-| Specified Residence Card (特定在留カード) | `specified_residence_card` | Reuse the new layout's shared parsing rules. Handle printed aliases and the personal number on the back as applicable. |
-| My Number Card (個人番号カード) | `my_number_card` | Use a dedicated parser. Resolve the primary number through the personal-number extraction flow. |
+## HTTP decisions
 
-A layout date alone leaves the classification between the new Residence Card and the Specified Residence Card unresolved. Register parsers by document type and layout, with shared date, name, and address normalization. See the Immigration Services Agency's [layout comparison](https://www.moj.go.jp/isa/content/001472761.pdf#page=1) and [Specified Residence Card FAQ](https://www.moj.go.jp/isa/tokutei).
-
-## Personal numbers and page matching
-
-- Deployment configuration controls personal-number extraction and defaults to disabled. When enabled, Go runs the layout-specific number reader on eligible inputs. A front-only My Number Card request returns both number fields with the `not_provided` status.
-- For the My Number Card, Go decodes the designated QR code on the back. It accepts verified payload formats and checks the 12-digit value and check digit. Go compares the QR value with OCR from the printed number field. If QR decoding or validation fails, a validated printed number can serve as a fallback and requires review. A validated QR value that differs from a clearly readable printed number sets both public values to `null` with status `conflict`.
-- Before merging the front and back, compare readable names, dates of birth, or other comparable identifiers. Evidence of different cardholders stops the merge. With insufficient evidence, retain the unresolved page association and withhold the unconfirmed number-to-person binding.
-- `persons[i].my_number` holds the resolved field. For the My Number Card, derive `document.number` from that same field after applying the response's redaction policy. This keeps the value, source, and status identical. For the Specified Residence Card, use the residence card number as `document.number` and store the personal number separately. For residence certificates, bind each personal number to the corresponding person.
-- Keep raw OCR and QR payloads in memory during extraction. Limit responses to the schema fields and use stable error codes in logs and error responses.
-
-## HTTP API and data contract
-
-The repository root [OpenAPI contract](openapi.yaml) defines the first milestone API and its JSON Schema components. Requests accept one or two images per document. The first milestone covers My Number Cards and ordinary Residence Cards in both layouts. The other document types remain in the field inventory.
-
-| Endpoint | Contract |
+| Situation | Result |
 |---|---|
-| `POST /v1/extract` | Process one document synchronously. Send repeated `images` parts as `multipart/form-data` in page order. The optional `sides` field is a JSON array with one `front`, `back`, or `unknown` value per image. The optional `document_type` field provides a classification hint. Initial formats are JPEG and PNG. |
-| `GET /healthz` | Report whether the Go process is alive. |
-| `GET /readyz` | Verify that Ollama is reachable and the configured model is installed. A deployment smoke test verifies inference. |
+| Supported document with reliable fields and no unresolved screening issue | `200`, with extracted fields |
+| Blur, glare, occlusion, uncertain type, or disagreement between Qwen and reliable OCR evidence | `200`, with reliable fields retained and `metadata.needs_review: true` |
+| Qwen fails or times out but GLM-OCR completes within the request deadline | `200`, with reliable fields, a review flag, and a screening warning |
+| OCR title and document-specific fields confirm a supported type different from `expected_document_type` | `422 document_type_mismatch` |
+| OCR evidence confirms that all submitted pages contain unsupported document types | `422 unsupported_document_type` |
+| Qwen reports no document, or OCR returns no text | `200` with review. Reserve `422 no_document_detected` until no-document detection is validated independently. |
 
-Responses contain `schema_version`, `document`, `persons`, `extensions`, and `metadata`. Go structs with `json` tags define serialization. Contract tests validate serialized responses against the OpenAPI schemas. Each document type has a dedicated Go type for `extensions`. The initial API returns detailed fields with value, status, source, and page where applicable.
+An unusable second image is excluded from page merging. Go can return reliable fields from the first image and indicate that the relevant side was unavailable. Conflicting document or holder evidence stops cross-page merging. A side hint alone cannot make a page eligible for number extraction.
 
-Return `200` for successfully processed requests, including unknown types or unreadable fields, with field statuses and `metadata.needs_review` as applicable. Return `400` for invalid requests, `413` for body or pixel limits, `415` for unsupported formats, `503` for temporary unavailability or a full inference queue, and `504` when inference exceeds the deadline. Error responses include a request ID and a stable error code.
+The [OpenAPI contract](openapi.yaml) defines the multipart upload, JSON response, and error shape. `GET /healthz` checks the Go process. `GET /readyz` checks Ollama and the configured extraction model. An unavailable Qwen screening branch permits extraction with review. Keep the existing `400`, `413`, and `415` upload errors, `503` for an unavailable extraction model or a full inference queue, and `504` when extraction exceeds the request deadline. Error responses include a request ID and stable error code.
 
-## Go packages
+## Image handling and personal numbers
 
-```text
-cmd/server/         Load configuration, wire dependencies, and start HTTP
-internal/api/       Handle HTTP routes, upload limits, and responses
-internal/extract/   Orchestrate OCR, classification, parsing, and page merging
-internal/ocr/       Define the OCR interface and Ollama HTTP client
-internal/imageio/   Decode, orient, crop, resize, and encode OCR inputs
-internal/document/  Classify documents and run document-specific parsers
-internal/mynumber/  Decode QR, validate personal numbers, and resolve sources
-internal/schema/    Define field types, normalization, and result validation
-openapi.yaml       Define HTTP operations and public response schemas
-testdata/           Store synthetic or sanitized fixtures
-```
+- Preserve color for the first model pass. Apply the upload and pixel limits before full decode. Downscale oversized OCR images without upscaling small images, and retain small, properly oriented JPEG or PNG inputs where possible. The current baseline uses a 1,600 px long-edge limit and JPEG quality 85 for re-encoding. Local grayscale re-reads may be used for an ambiguous field within the deadline.
+- Enable personal-number extraction through deployment configuration. It defaults to disabled. On an eligible My Number Card back, Go checks the QR payload format and check digit. Use a valid printed OCR number as a fallback and flag it for review. When a valid QR number conflicts with the clearly read printed number, both number fields are `null` with status `conflict`.
+- Compare readable holder evidence before merging sides. If the association cannot be confirmed, withhold the unconfirmed number-to-holder binding. With extraction enabled, a front-only My Number Card returns `not_provided` for both number fields. Derive `document.number` and `persons[i].my_number` from the same resolved field after applying the deployment policy. An ordinary Residence Card uses its residence card number as `document.number`.
+- Keep uploaded images, raw OCR text, and QR payloads in memory. Logs contain request IDs, timing, status, and reason codes.
 
-The API calls the extraction workflow, and the workflow uses the OCR interface. Test parsers with recorded fixture text and test HTTP behavior with a fake OCR client. Use the Compose deployment to check inference and field accuracy on representative images.
+## Docker deployment and concurrency
 
-## Docker deployment
+Docker Compose runs the Go API and one Ollama service. The API is published on the host loopback interface. Ollama lives on the internal inference network and keeps both model files in a persistent volume. Download models during connected provisioning, then run with the regular private network configuration. The optional [GPU override](compose.gpu.yaml) gives Ollama access to an NVIDIA GPU. See the [run instructions](README.md#run-the-api).
 
-- Publish the Go API on the host loopback interface by default. Go reaches Ollama at `http://ollama:11434` over the internal Compose network. Ollama joins only that network and stores models in a persistent volume. Pull images and populate the model volume during connected provisioning. For offline deployment, import the images and model volume before starting the services. See the [Ollama Docker documentation](https://docs.ollama.com/docker).
-- Use CPU inference as the baseline and evaluate `glm-ocr:q8_0` first. Record the Ollama version, model identifier, field accuracy, latency, and peak memory before selecting deployment versions and concurrency limits.
-- Start with one active inference request and a bounded queue. Apply a request deadline across all pages and OCR passes. Cancel the upstream HTTP request through Go's request context when the client disconnects. Stop accepting new work during shutdown.
-- Process uploads and OCR results in memory. Use a size-limited multipart reader to keep uploaded images out of temporary files. Record operational metadata such as request ID, duration, result category, and error code.
+- For the GPU parallel deployment, set `OLLAMA_MAX_LOADED_MODELS=2` and retain `OLLAMA_NUM_PARALLEL=1`. Verify that both models stay on the GPU under load. If memory forces model eviction or queueing, use sequential mode and keep the same response rules. GPU acceleration alone does not guarantee concurrent model residency. See [Ollama concurrency behavior](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests).
+- Start with one active upload and two queued uploads. One active upload can use both model branches. Use a shared request deadline with bounded work for Qwen so screening cannot consume the entire extraction budget. Propagate cancellation to both branches and stop accepting new uploads during shutdown.
+- Compare serial and parallel runs using the same images and model versions. Record cold and warm latency, end-to-end p95, extraction and screening time, GPU memory, and model residency. Enable parallel mode for a deployment once measurements show a benefit with its available memory.
 
-## First milestone
+## Implementation status and acceptance
 
-1. Run the Compose services and submit JPEG and PNG images to the Go API. Verify end-to-end Ollama inference and validate responses against the JSON Schema.
-2. Cover the My Number Card and both ordinary Residence Card layouts. The [first milestone fixture manifest](testdata/generated/first-milestone.json) defines the initial positive and number-resolution cases. Add back-only, ambiguous-layout, and mismatched-card tests as those behaviors are implemented.
-3. Verify the printed layouts and actual QR payload format using authorized, sanitized fixtures. Use synthetic numbers to test leading zeros, check-digit validation, QR and OCR conflicts, source tracking, redaction, and matching values in the two My Number Card response fields.
-4. Benchmark image size, encoding, and grayscale on the same CPU fixtures. Compare latency and field accuracy before selecting deployment defaults.
-5. Extend coverage using the field inventory. Define input and acceptance criteria separately for PDFs, batch processing, and IC chip reads.
+The Go upload API, GLM-OCR extraction, local QR logic, document definitions, and NVIDIA GPU override are implemented. The Qwen screening branch, parallel dispatch, strict type matching, and new `422` responses are architecture decisions awaiting implementation. The current Compose configuration keeps one model loaded.
 
+- Keep the [nine existing contract fixtures](testdata/generated/first-milestone.json) passing. Cover both ordinary Residence Card layouts, My Number Card number resolution, page association, and field provenance.
+- Add HTTP cases for known wrong types, unsupported types, an ordinary scene, blurred and obstructed cards, contradictory Qwen answers, missing screening results, and mixed pages.
+- Run the same public and synthetic photos through sequential and parallel modes. Verify that the HTTP decisions agree and that screening does not drop reliable fields. Use public or synthetic fixtures in the repository. The current QR cases validate decoding and check-digit handling on synthetic payloads. Confirm payload formats on authorized issued-card samples separately.
