@@ -1,0 +1,5 @@
+services:
+  ollama:
+    networks: [inference, provisioning]
+networks:
+  provisioning: {}

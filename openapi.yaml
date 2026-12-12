@@ -91,7 +91,7 @@ paths:
                       layout_version: '2026_06'
                       number: {value: AB12345678CD, status: extracted, source: front_ocr, page: 1, side: front}
                       issued_date: {value: null, status: not_present}
-                      expiry_date: {value: '2030-07-07', status: extracted, source: front_ocr, page: 1, side: front}
+                      expiry_date: {value: '2030-07-01', status: extracted, source: front_ocr, page: 1, side: front}
                     persons:
                       - role: holder
                         name:

@@ -16,6 +16,6 @@ Each image is 1200 × 900. Pair the legacy front with its matching back, and the
 | Front-side fixture | Printed specimen number | Card validity date | Period-of-stay expiry |
 |---|---|---|---|
 | Legacy residence card | `AB12345678CD` | `2027-02-22` | `2027-02-22` |
-| New residence card | `AB12345678CD` | `2030-07-07` | `2023-07-01` |
+| New residence card | `AB12345678CD` | `2030-07-01` | `2023-07-01` |
 | Specified residence card | `AB12345678CD` | `2027-12-20` | `2027-12-20` |
 | Special permanent resident certificate | `AB12345678CD` | `2036-04-01` | No printed field |

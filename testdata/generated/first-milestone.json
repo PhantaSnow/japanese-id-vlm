@@ -74,7 +74,7 @@
         "document.layout_version": "2026_06",
         "document.number.value": "AB12345678CD",
         "document.issued_date.status": "not_present",
-        "document.expiry_date.value": "2030-07-07",
+        "document.expiry_date.value": "2030-07-01",
         "extensions.period_of_stay_expiry.value": "2023-07-01",
         "extensions.period_of_stay.status": "not_present",
         "extensions.permission_type.status": "not_present",
