@@ -13,7 +13,7 @@ The [simulated phone captures](generated/README.md) add perspective, tabletop ba
 | `specified_residence_card` | [Immigration Services Agency specimens](immigration-official/README.md) |
 | `special_permanent_resident_certificate` | [Immigration Services Agency specimen](immigration-official/README.md) |
 | `my_number_card` | [Official specimens](myna-official/README.md) and [public scans](photo-scans/README.md) |
-| `student_id` | [Doshisha University card photograph](photo-scans/student-id-front-photo-redacted.png) |
+| `student_id` | [Doshisha University card photograph](photo-scans/student-id-front-photo-redacted.png) and [university specimen index](student-id.md) |
 | `passport` | [2025 passport specimen scan](photo-scans/passport-2025-specimen-scan.png) |
 | `family_register` | [MLIT full certificate specimen](paper-official/README.md) |
 | `residence_certificate` | [MLIT residence record specimen](paper-official/README.md) |

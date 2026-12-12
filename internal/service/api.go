@@ -128,7 +128,7 @@ func readUpload(w http.ResponseWriter, r *http.Request) (upload, *requestError) 
 				}
 				seenSides = true
 			} else {
-				if seenHint || (string(b) != myNumberCard && string(b) != residenceCard) {
+				if _, supported := documentTypes[string(b)]; seenHint || !supported {
 					return result, badRequest("Invalid document type hint")
 				}
 				seenHint, result.hint = true, string(b)

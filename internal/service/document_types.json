@@ -15,6 +15,22 @@
       ]
     }
   },
+  "student_id": {
+    "title": "学生証",
+    "screening": {
+      "front_cues": [
+        "A physical student ID card with a heading such as 学生証 or Student ID",
+        "A school name and holder fields such as 学籍番号, 学生番号, 学生ID, or 氏名"
+      ],
+      "back_cues": [
+        "School card handling instructions or a current enrollment sticker on the reverse; a transit or payment number is not a student identifier"
+      ],
+      "exclusion_cues": [
+        "An enrollment certificate, student ID application, or handbook mentioning 学生証 without showing a card",
+        "A government identity card, passport, or employee badge"
+      ]
+    }
+  },
   "residence_card": {
     "title": "在留カード",
     "screening": {

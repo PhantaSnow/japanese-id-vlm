@@ -25,6 +25,8 @@ func classify(p *page) {
 		p.kind, p.side = myNumberCard, "front"
 	case containsAny(text, "住居地記載欄", "届出年月日", "資格外活動許可欄"):
 		p.kind, p.side = residenceCard, "back"
+	case isStudentFront(p.text):
+		p.kind, p.side = studentID, "front"
 	}
 }
 
@@ -62,7 +64,7 @@ func assignPages(pages []page, hint string, r *extraction) (string, *page, *page
 			r.warn("unknown_document_side")
 		}
 	}
-	if kind != myNumberCard && kind != residenceCard {
+	if _, supported := documentTypes[kind]; !supported {
 		r.warn("unknown_document_type")
 		return "", nil, nil
 	}

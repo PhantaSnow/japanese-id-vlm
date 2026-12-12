@@ -13,6 +13,7 @@ import (
 const (
 	myNumberCard  = "my_number_card"
 	residenceCard = "residence_card"
+	studentID     = "student_id"
 )
 
 type field struct {
@@ -126,6 +127,10 @@ func extractFields(pages []page, hint string, enabled bool) extraction {
 		return r
 	}
 	r.Document.Type = kind
+	if kind == studentID {
+		readStudentID(&r, front, len(pages) > 1)
+		return r
+	}
 	if front == nil {
 		r.Document.ExpiryDate, r.Document.IssuedDate = missing("not_provided"), missing("not_provided")
 	}

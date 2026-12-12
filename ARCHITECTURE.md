@@ -2,7 +2,7 @@
 
 The Go API accepts document photos and returns structured JSON. Qwen screens each image for document presence, type match, and photo quality. GLM-OCR reads the printed text. Go compares the two results, validates fields, and decides the HTTP response. Both models run locally through Ollama.
 
-The initial scope is the My Number Card and the legacy and 2026 layouts of the ordinary Residence Card. The [field inventory](docs/document-fields.md) tracks requirements for additional document types.
+The implemented scope covers the My Number Card, the legacy and 2026 layouts of the ordinary Residence Card, and the front of Japanese university student ID cards. The [field inventory](docs/document-fields.md) tracks requirements for additional document types.
 
 ## Request flow
 

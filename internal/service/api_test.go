@@ -43,7 +43,7 @@ const legacyOCR = "在留カード\n番号 AB12345678CD\n氏名 TURNER ELIZABETH
 const newOCR = "在留カード\n番号 AB12345678CD\n氏名 TURNER ELIZABETH\n生年月日 1985年12月31日\n在留期間満了日 2023年07月01日\n2030年07月01日まで有効"
 const residenceBackOCR = "住居地記載欄\n届出年月日 2026年6月14日\n資格外活動許可欄"
 
-func makeUpload(t *testing.T, images [][]byte, sides []string) *http.Request {
+func makeUpload(t *testing.T, images [][]byte, sides []string, hint ...string) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
@@ -62,6 +62,11 @@ func makeUpload(t *testing.T, images [][]byte, sides []string) *http.Request {
 			t.Fatal(err)
 		}
 		if err := w.WriteField("sides", string(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(hint) > 0 {
+		if err := w.WriteField("document_type", hint[0]); err != nil {
 			t.Fatal(err)
 		}
 	}

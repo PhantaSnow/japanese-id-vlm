@@ -17,7 +17,7 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Specified Residence Card（特定在留カード）
 - [ ] Special Permanent Resident Certificate（特別永住者証明書）
 - [X] My Number Card（個人番号カード）
-- [ ] Student ID Card（学生証）
+- [X] Student ID Card（学生証, physical university card front）
 - [ ] Passport（旅券）
 
 ### Official Certificates
@@ -33,7 +33,10 @@ See the [architecture](ARCHITECTURE.md) and [OpenAPI contract](openapi.yaml) for
 ## Run the API
 
 Prerequisites are a running Docker engine and Docker Compose. The initial parser
-supports the My Number Card and both ordinary Residence Card layouts.
+supports the My Number Card, both ordinary Residence Card layouts, and the
+front of Japanese university student ID cards. Student ID support was checked
+against multiple university layouts and a phone photo. See the [student ID
+sample index](testdata/student-id.md) for field results and latency.
 
 Provision the model once with network access. Wait for Ollama to start before
 running the pull command.
