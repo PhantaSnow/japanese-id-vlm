@@ -13,7 +13,7 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 - [ ] Health Insurance Eligibility Certificate（資格確認書）
 - [X] Residence Card（在留カード）
   - [X] Legacy layout（旧様式、2026-06-13 and earlier）
-  - [ ] New layout（新様式、2026-06-14 onward）
+  - [X] New layout（新様式、2026-06-14 onward）
 - [ ] Specified Residence Card（特定在留カード）
 - [ ] Special Permanent Resident Certificate（特別永住者証明書）
 - [X] My Number Card（個人番号カード）
