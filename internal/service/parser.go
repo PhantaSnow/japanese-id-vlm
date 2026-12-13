@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	myNumberCard  = "my_number_card"
-	residenceCard = "residence_card"
-	studentID     = "student_id"
+	myNumberCard   = "my_number_card"
+	residenceCard  = "residence_card"
+	studentID      = "student_id"
+	driversLicense = "drivers_license"
 )
 
 type field struct {
@@ -129,6 +130,10 @@ func extractFields(pages []page, hint string, enabled bool) extraction {
 	r.Document.Type = kind
 	if kind == studentID {
 		readStudentID(&r, front, len(pages) > 1)
+		return r
+	}
+	if kind == driversLicense {
+		readDriversLicense(&r, front, len(pages) > 1 || back != nil)
 		return r
 	}
 	if front == nil {

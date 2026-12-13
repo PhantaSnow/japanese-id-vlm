@@ -15,6 +15,22 @@
       ]
     }
   },
+  "drivers_license": {
+    "title": "運転免許証",
+    "screening": {
+      "front_cues": [
+        "A Japanese driver's license card showing the vertical 運転免許証 title or the fields 交付, 免許の条件等, and 種類",
+        "A portrait, a 12-digit license number, an expiration band, and an issuing public safety commission (公安委員会)"
+      ],
+      "back_cues": [
+        "A 備考 or 記載事項 changes area together with a driver's license notice or the organ donation section"
+      ],
+      "exclusion_cues": [
+        "A driving record certificate labeled 運転経歴証明書, an international driving permit, or a My Number Card",
+        "An application form or guide that mentions a driver's license without showing the card"
+      ]
+    }
+  },
   "student_id": {
     "title": "学生証",
     "screening": {

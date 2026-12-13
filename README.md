@@ -8,7 +8,7 @@ A lightweight, CPU-friendly document parsing service powered by local vision lan
 
 ### Identity Documents
 
-- [ ] Driver's License（運転免許証）
+- [X] Driver's License（運転免許証, physical card front）
 - [ ] Driving Record Certificate（運転経歴証明書）
 - [ ] Health Insurance Eligibility Certificate（資格確認書）
 - [X] Residence Card（在留カード）
@@ -34,9 +34,9 @@ See the [architecture](ARCHITECTURE.md) and [OpenAPI contract](openapi.yaml) for
 
 Prerequisites are a running Docker engine and Docker Compose. The initial parser
 supports the My Number Card, both ordinary Residence Card layouts, and the
-front of Japanese university student ID cards. Student ID support was checked
-against multiple university layouts and a phone photo. See the [student ID
-sample index](testdata/student-id.md) for field results and latency.
+fronts of Japanese university student IDs and driver's licenses. See the
+[student ID sample index](testdata/student-id.md) and [driver's license sample
+index](testdata/drivers-license.md) for field results and latency.
 
 Provision the model once with network access. Wait for Ollama to start before
 running the pull command.

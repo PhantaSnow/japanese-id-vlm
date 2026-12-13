@@ -52,11 +52,11 @@ paths:
                 document_type:
                   description: Optional classification hint. A hint by itself does not require a type match.
                   type: string
-                  enum: [my_number_card, residence_card, student_id]
+                  enum: [my_number_card, residence_card, student_id, drivers_license]
                 expected_document_type:
                   description: Optional strict type requirement. A confidently detected different supported type returns 422. Uncertain classification remains eligible for review.
                   type: string
-                  enum: [my_number_card, residence_card, student_id]
+                  enum: [my_number_card, residence_card, student_id, drivers_license]
             encoding:
               images:
                 contentType: image/jpeg, image/png
@@ -343,13 +343,28 @@ components:
                           properties:
                             status: {const: not_present}
               else:
-                properties:
-                  extensions: {maxProperties: 0}
-                  document:
-                    properties:
-                      number:
+                if:
+                  properties:
+                    document:
+                      properties:
+                        type: {const: drivers_license}
+                then:
+                  properties:
+                    extensions: {$ref: '#/components/schemas/DriversLicenseExtensions'}
+                    persons:
+                      items:
                         properties:
-                          value: {type: 'null'}
+                          my_number:
+                            properties:
+                              status: {const: not_present}
+                else:
+                  properties:
+                    extensions: {maxProperties: 0}
+                    document:
+                      properties:
+                        number:
+                          properties:
+                            value: {type: 'null'}
         - if:
             properties:
               document:
@@ -377,6 +392,9 @@ components:
         For a Student ID, document.number is the printed student identifier. The
         parser extracts the front; a validity date on an unavailable reverse is
         returned with status not_provided.
+        For a Driver's License, document.number is the printed 12-digit license
+        number. Only the front contributes fields. An uploaded reverse is flagged
+        for review.
     Document:
       type: object
       additionalProperties: false
@@ -384,7 +402,7 @@ components:
       properties:
         type:
           type: string
-          enum: [my_number_card, residence_card, student_id, unknown]
+          enum: [my_number_card, residence_card, student_id, drivers_license, unknown]
         layout_version:
           type: [string, 'null']
           enum: [legacy, '2026_06', null]
@@ -407,7 +425,7 @@ components:
       else:
         if:
           properties:
-            type: {enum: [my_number_card, student_id, unknown]}
+            type: {enum: [my_number_card, student_id, drivers_license, unknown]}
         then:
           properties:
             layout_version: {type: 'null'}
@@ -447,6 +465,11 @@ components:
       properties:
         faculty: {$ref: '#/components/schemas/TextField'}
         department: {$ref: '#/components/schemas/TextField'}
+    DriversLicenseExtensions:
+      type: object
+      additionalProperties: false
+      properties:
+        conditions: {$ref: '#/components/schemas/TextField'}
     ResidenceExtensions:
       type: object
       additionalProperties: false

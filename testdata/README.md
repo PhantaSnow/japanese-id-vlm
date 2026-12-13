@@ -6,7 +6,7 @@ The [simulated phone captures](generated/README.md) add perspective, tabletop ba
 
 | Document type | Images or source notes |
 |---|---|
-| `drivers_license` | [Published front and back specimens](official/README.md) and [public scan](photo-scans/drivers-license-front-scan-redacted.png) |
+| `drivers_license` | [Driver's license sample index](drivers-license.md), [published specimens](official/README.md), and [public scan](photo-scans/drivers-license-front-scan-redacted.png) |
 | `driving_record_certificate` | [MLIT specimen](official/driving-record-certificate-specimen-front.png) |
 | `health_insurance_eligibility_certificate` | [MHLW full blank form](official/README.md) and [simulated phone capture](generated/cards/health-insurance-front-indoor-light.jpg) |
 | `residence_card` | [Immigration Services Agency specimens for both layouts](immigration-official/README.md) |

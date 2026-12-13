@@ -10,7 +10,7 @@ func classify(p *page) {
 	p.text = norm.NFKC.String(p.text)
 	text := compact(p.text)
 	switch {
-	case containsAny(text, "特定在留カード", "特別永住者証明書", "運転免許証", "旅券番号") ||
+	case containsAny(text, "特定在留カード", "特別永住者証明書", "運転経歴証明書", "国際運転免許証", "旅券番号") ||
 		(strings.Contains(text, "在留カード") && strings.Contains(text, "個人番号カード")):
 		p.kind = "unsupported"
 	case containsAny(text, "在留カード", "RESIDENCECARD"):
@@ -27,6 +27,10 @@ func classify(p *page) {
 		p.kind, p.side = residenceCard, "back"
 	case isStudentFront(p.text):
 		p.kind, p.side = studentID, "front"
+	case isDriversLicenseFront(p.text):
+		p.kind, p.side = driversLicense, "front"
+	case isDriversLicenseBack(text):
+		p.kind, p.side = driversLicense, "back"
 	}
 }
 

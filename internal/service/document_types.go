@@ -22,7 +22,7 @@ var documentTypes = func() map[string]documentDefinition {
 	if err := json.Unmarshal(documentTypesJSON, &definitions); err != nil {
 		panic("invalid embedded document definitions: " + err.Error())
 	}
-	for _, kind := range []string{myNumberCard, residenceCard, studentID} {
+	for _, kind := range []string{myNumberCard, residenceCard, studentID, driversLicense} {
 		d := definitions[kind]
 		if d.Title == "" || len(d.Screening.FrontCues) == 0 || len(d.Screening.BackCues) == 0 ||
 			len(d.Screening.ExclusionCues) == 0 {
